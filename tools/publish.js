@@ -1,6 +1,6 @@
-/* node publish.js <new index.html> <repo folder> : lays out live/manifest.json and only the parts the shipped apps lack */
-const fs=require('fs'),path=require('path'),zlib=require('zlib'),{split,sha}=require('./app/update.js'),[,,b,repo]=process.argv;
-const base=new Set(split(fs.readFileSync('shipped/index.html','utf8')).map(p=>sha(Buffer.from(p)))),s=fs.readFileSync(b,'utf8'),v=+/window\.BUILD=(\d+)/.exec(s)[1],parts=[],d=path.join(repo,'live','parts');fs.mkdirSync(d,{recursive:true});let n=0,z=0;const use=new Set();
-for(const p of split(s)){const h=sha(Buffer.from(p));parts.push(h);if(!base.has(h)){const g=zlib.gzipSync(p,{level:9});fs.writeFileSync(path.join(d,h+'.gz'),g);use.add(h+'.gz');n++;z+=g.length}}
+/* HC_CODE=<update code> node publish.js <new index.html> <repo folder> : seals the manifest and the parts the shipped apps lack */
+const fs=require('fs'),path=require('path'),zlib=require('zlib'),here=fs.existsSync(__dirname+'/app/update.js')?'./app/update.js':'./update.js',U=require(here),[,,b,repo]=process.argv,K=U.readCode(process.env.HC_CODE);if(!K)throw Error('HC_CODE is missing');
+const base=new Set(JSON.parse(fs.readFileSync(path.join(repo,'tools','base.json'),'utf8'))),s=fs.readFileSync(b,'utf8'),v=+/window\.BUILD=(\d+)/.exec(s)[1],parts=[],live=path.join(repo,'live'),d=path.join(live,'parts');fs.mkdirSync(d,{recursive:true});const use=new Set();let n=0,z=0;
+for(const p of U.split(s)){const h=U.sha(Buffer.from(p));parts.push(h);if(base.has(h))continue;const f=U.nameOf(K.key,h),t=path.join(d,f+'.bin');use.add(f+'.bin');if(!fs.existsSync(t)){const g=U.seal(K.key,f,zlib.gzipSync(p,{level:9}));fs.writeFileSync(t,g)}n++;z+=fs.statSync(t).size}
 for(const f of fs.readdirSync(d))if(!use.has(f))fs.rmSync(path.join(d,f));
-fs.writeFileSync(path.join(repo,'live','manifest.json'),JSON.stringify({version:v,parts}));console.log('version',v,'new parts',n,(z/1024).toFixed(0)+' KB');
+fs.rmSync(path.join(live,'manifest.json'),{force:true});fs.writeFileSync(path.join(live,'manifest.bin'),U.seal(K.key,'manifest',Buffer.from(JSON.stringify({version:v,parts}))));console.log('version',v,'parts beyond the shipped app',n,(z/1024).toFixed(0)+' KB');
